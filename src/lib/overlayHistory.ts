@@ -6,66 +6,30 @@ import { useLayoutEffect, useRef } from 'react';
  * Makes the browser/OS back gesture close overlays (drawers, modals, sheets)
  * instead of navigating the page underneath them.
  *
- * Every open overlay layer owns one same-URL history entry. Back pops that
- * entry and closes the top layer. Closing a layer from the UI (X, backdrop,
- * Esc) removes its entry with history.go(), and any push that races with that
- * traversal (e.g. Next.js navigating right after a drawer closes) is held
- * until the traversal lands, so the new route never gets popped by mistake.
+ * Every open overlay layer owns one same-URL history entry above the page's
+ * own entry. Back pops that entry and closes the top layer.
+ *
+ * Closing a layer from the UI (X, backdrop, Esc, or a link inside it) never
+ * traverses history: its entry just goes stale. Traversing there raced with
+ * the route push that often follows (View invoice, menu links): when the
+ * traversal landed late it undid the navigation. Instead:
+ * - a route push or replace takes over the top entry (replaceState), so the
+ *   new page sits right above the page the overlay was opened on;
+ * - opening a layer again reuses a stale entry;
+ * - Back onto a stale entry is skipped, so it still feels like one press.
  */
-
-type HistoryWrite = () => void;
 
 let installed = false;
 let nativePush: History['pushState'];
 let nativeReplace: History['replaceState'];
 
-// Entries we pushed that sit above the base entry.
+// Same-URL entries we pushed above the page entry. The first `currentDepth`
+// belong to open layers; the rest are stale and sit on top.
 let entries = 0;
-// Self-initiated traversals still waiting for their popstate.
-let pendingPops = 0;
-let pendingTimer: ReturnType<typeof setTimeout> | null = null;
-let queue: HistoryWrite[] = [];
-let closeTopLayer: (() => void) | null = null;
 let currentDepth = 0;
-// Set by navigateFromOverlay: the next route push takes over the top overlay
-// entry (replaceState) instead of traversing back first.
-let handoff = false;
-let handoffTimer: ReturnType<typeof setTimeout> | null = null;
-
-function endHandoff() {
-  handoff = false;
-  if (handoffTimer) clearTimeout(handoffTimer);
-  handoffTimer = null;
-}
-
-function flushQueue() {
-  const ops = queue;
-  queue = [];
-  ops.forEach((op) => op());
-}
-
-function settlePendingPop() {
-  pendingPops = Math.max(0, pendingPops - 1);
-  if (pendingPops === 0) {
-    if (pendingTimer) clearTimeout(pendingTimer);
-    pendingTimer = null;
-    flushQueue();
-  }
-}
-
-function goBack(count: number) {
-  if (count <= 0) return;
-  entries -= count;
-  pendingPops += 1;
-  if (pendingTimer) clearTimeout(pendingTimer);
-  // Safety net: never hold navigation hostage if the popstate never comes.
-  pendingTimer = setTimeout(() => {
-    pendingPops = 0;
-    pendingTimer = null;
-    flushQueue();
-  }, 600);
-  window.history.go(-count);
-}
+// Traversals we start for Back that Next.js must handle as usual.
+let passThrough = 0;
+let closeTopLayer: (() => void) | null = null;
 
 function pushOverlayEntry() {
   const state = { ...(window.history.state ?? {}), __dotOverlay: true };
@@ -73,17 +37,17 @@ function pushOverlayEntry() {
   entries += 1;
 }
 
-// Brings the number of overlay entries in line with the open layer count.
+// Gives every open layer an entry. Entries of closed layers stay as stale.
 function reconcile() {
-  if (pendingPops > 0) {
-    queue.push(reconcile);
-    return;
-  }
-  if (handoff && currentDepth < entries) return;
-  if (currentDepth > entries) {
-    for (let i = entries; i < currentDepth; i++) pushOverlayEntry();
-  } else if (currentDepth < entries) {
-    goBack(entries - currentDepth);
+  while (entries < currentDepth) pushOverlayEntry();
+}
+
+function changesUrl(url: string | URL | null | undefined) {
+  if (url === undefined || url === null) return false;
+  try {
+    return new URL(String(url), window.location.href).href !== window.location.href;
+  } catch {
+    return false;
   }
 }
 
@@ -95,39 +59,25 @@ function install() {
   nativeReplace = window.history.replaceState.bind(window.history);
 
   window.history.pushState = function pushState(...args: Parameters<History['pushState']>) {
-    if (pendingPops > 0) {
-      queue.push(() => window.history.pushState(...args));
-      return;
-    }
-    // Navigating out of a closing overlay: reuse its entry for the new route.
-    // No traversal means no late popstate that could undo the navigation.
-    if (handoff && entries > 0) {
-      endHandoff();
-      entries -= 1;
-      nativeReplace(...args);
-      reconcile();
-      return;
-    }
-    // A route push while overlay entries sit in the stack (a layer that
-    // closed in the same tick, or one that opened alongside the navigation,
-    // e.g. saving a project opens its drawer on /projects): drop the entries
-    // first, push the route, then put entries for the still-open layers back
-    // on top. Otherwise they end up under the new route, and closing the
-    // layer later traverses back to the previous page.
+    // A skip-back that had no page to land on never fires popstate.
+    passThrough = 0;
+    // Route push with overlay entries on top: the new route takes over the
+    // top entry, then layers still open (e.g. saving a project opens its
+    // drawer on /projects) get fresh entries above it.
     if (entries > 0) {
-      queue.push(() => {
-        window.history.pushState(...args);
-        reconcile();
-      });
-      goBack(entries);
+      nativeReplace(...args);
+      entries = 0;
+      reconcile();
       return;
     }
     return nativePush(...args);
   };
 
   window.history.replaceState = function replaceState(...args: Parameters<History['replaceState']>) {
-    if (pendingPops > 0) {
-      queue.push(() => window.history.replaceState(...args));
+    if (entries > 0 && changesUrl(args[2])) {
+      nativeReplace(...args);
+      entries = 0;
+      reconcile();
       return;
     }
     return nativeReplace(...args);
@@ -137,38 +87,35 @@ function install() {
   window.addEventListener(
     'popstate',
     (event) => {
-      if (pendingPops > 0) {
-        event.stopImmediatePropagation();
-        settlePendingPop();
+      if (passThrough > 0) {
+        passThrough -= 1;
         return;
       }
-      if (entries > 0 && currentDepth > 0) {
-        event.stopImmediatePropagation();
-        entries -= 1;
+      if (entries === 0) return;
+      event.stopImmediatePropagation();
+
+      const stale = entries > currentDepth;
+      entries -= 1;
+      if (!stale) {
+        // Popped an open layer's entry: close that layer.
         currentDepth -= 1;
         closeTopLayer?.();
+        return;
       }
+      if (currentDepth > 0) {
+        // Popped a stale entry while a layer is open: Back closes the layer;
+        // its entry (now on top) goes stale.
+        closeTopLayer?.();
+        return;
+      }
+      // Popped a stale entry with nothing open: carry on to the previous page.
+      const count = entries + 1;
+      entries = 0;
+      passThrough += 1;
+      window.history.go(-count);
     },
     true
   );
-}
-
-/**
- * Runs a route navigation that also closes overlay layers (e.g. a link in the
- * mobile menu). The route takes over the overlay's history entry, so Back
- * from the new page returns to the page the overlay was opened on.
- */
-export function navigateFromOverlay(navigate: () => void) {
-  if (typeof window !== 'undefined' && installed && entries > 0 && pendingPops === 0) {
-    handoff = true;
-    if (handoffTimer) clearTimeout(handoffTimer);
-    // No route push came (e.g. same URL): drop the entries the usual way.
-    handoffTimer = setTimeout(() => {
-      endHandoff();
-      reconcile();
-    }, 1500);
-  }
-  navigate();
 }
 
 /**

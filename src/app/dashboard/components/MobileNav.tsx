@@ -6,7 +6,6 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useDashboard } from '../DashboardContext';
 import { Icon } from '@/components/Icons';
 import { setAuthSession } from '@/lib/auth';
-import { navigateFromOverlay } from '@/lib/overlayHistory';
 
 export function MobileNav() {
   const pathname = usePathname();
@@ -50,11 +49,9 @@ export function MobileNav() {
   };
 
   const goTo = (href: string) => {
-    navigateFromOverlay(() => {
-      setIsMobileMenuOpen(false);
-      handleNavClick();
-      router.push(href);
-    });
+    setIsMobileMenuOpen(false);
+    handleNavClick();
+    router.push(href);
   };
 
   return (
