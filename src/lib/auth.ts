@@ -148,6 +148,23 @@ const toAuthUser = (
 });
 
 // Supabase email & password sign-in
+// Tells apart a wrong password from problems the user can fix another way;
+// they all used to read as "Email or password incorrect."
+const describeSignInError = (error: { code?: string; status?: number; name?: string; message?: string } | null) => {
+  if (!error) return 'Email or password incorrect.';
+  const code = error.code || '';
+  if (code === 'email_not_confirmed') {
+    return 'This email is not verified yet. Sign up again with it to get a new code.';
+  }
+  if (code === 'over_request_rate_limit' || error.status === 429) {
+    return 'Too many attempts. Wait a minute, then try again.';
+  }
+  if (error.name === 'AuthRetryableFetchError' || !error.status || error.status >= 500) {
+    return 'Can\'t reach the server. Check your connection and try again.';
+  }
+  return 'Email or password incorrect. Signed up with Google? Use Continue with Google.';
+};
+
 export const signInWithSupabase = async (
   email: string,
   pass: string
@@ -160,7 +177,7 @@ export const signInWithSupabase = async (
       password: pass,
     });
     if (error || !data.user) {
-      return { success: false, error: 'Email or password incorrect.' };
+      return { success: false, error: describeSignInError(error) };
     }
     try {
       localStorage.removeItem(LEGACY_USERS_KEY);

@@ -347,62 +347,37 @@ export function AuthScreen({
                 </p>
 
                 {sessionExpiredNotice && mode === 'login' && (
-                  <div
-                    style={{
-                      padding: '10px 14px',
-                      borderRadius: '8px',
-                      border: '1px solid var(--line)',
-                      background: 'var(--soft)',
-                      fontSize: '12.5px',
-                      color: 'var(--fg)',
-                      marginBottom: '16px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '8px',
-                      lineHeight: 1.4,
-                    }}
-                  >
-                    <Icon name="clock" size={15} style={{ flexShrink: 0, color: 'var(--ac)' }} />
-                    <span>Your session ended after 24 hours of inactivity. Please sign in again.</span>
+                  <div className="note">
+                    <Icon name="clock" size={15} />
+                    <span>Your session ended after 24 hours of inactivity. Please log in again.</span>
                   </div>
                 )}
-
-                {/* Segmented Mode Selector */}
 
                 {mode !== 'forgot' && (
-                  <div className="seg">
+                  <>
                     <button
                       type="button"
-                      className={mode === 'login' ? 'on' : ''}
-                      onClick={() => switchMode('login')}
+                      className="btn"
+                      onClick={handleGoogleLogin}
+                      disabled={isSubmitting}
                     >
-                      Log in
+                      <Icon name="google" size={16} />
+                      <span>Continue with Google</span>
                     </button>
-                    <button
-                      type="button"
-                      className={mode === 'signup' ? 'on' : ''}
-                      onClick={() => switchMode('signup')}
-                    >
-                      Sign up
-                    </button>
-                  </div>
+                    <div className="or">or with email</div>
+                  </>
                 )}
 
-                {/* Full Name field (Sign up only) */}
                 {mode === 'signup' && (
-                  <div className="f">
-                    <div className="lbl">
+                  <div className="row2">
+                    <div className="f">
                       <label htmlFor="nm">Full name</label>
-                    </div>
-                    <div className="fi">
-                      <span className="ic">
-                        <Icon name="user" size={16} />
-                      </span>
                       <input
                         className="in"
                         id="nm"
                         type="text"
                         autoComplete="name"
+                        autoCapitalize="words"
                         placeholder="Your name"
                         value={name}
                         onChange={(e) => {
@@ -411,62 +386,67 @@ export function AuthScreen({
                         }}
                         aria-invalid={!!errorName}
                       />
+                      {errorName && <div className="er">{errorName}</div>}
                     </div>
-                    {errorName && <div className="er">{errorName}</div>}
+                    <div className="f">
+                      <label htmlFor="st">
+                        Studio name <span className="opt">optional</span>
+                      </label>
+                      <input
+                        className="in"
+                        id="st"
+                        type="text"
+                        autoComplete="organization"
+                        placeholder="Your studio"
+                        value={studioName}
+                        onChange={(e) => setStudioName(e.target.value)}
+                      />
+                    </div>
                   </div>
                 )}
 
-                {/* Email field */}
                 <div className="f">
-                  <div className="lbl">
-                    <label htmlFor="em">Email</label>
-                  </div>
-                  <div className="fi">
-                    <span className="ic">
-                      <Icon name="mail" size={16} />
-                    </span>
-                    <input
-                      className="in"
-                      id="em"
-                      type="email"
-                      autoComplete="email"
-                      placeholder="name@example.com"
-                      value={email}
-                      onChange={(e) => {
-                        setEmail(e.target.value);
-                        if (errorEmail) setErrorEmail('');
-                      }}
-                      aria-invalid={!!errorEmail}
-                    />
-                  </div>
+                  <label htmlFor="em">Email</label>
+                  <input
+                    className="in"
+                    id="em"
+                    type="email"
+                    inputMode="email"
+                    autoComplete={mode === 'signup' ? 'email' : 'username'}
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    placeholder="name@example.com"
+                    value={email}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (errorEmail) setErrorEmail('');
+                    }}
+                    aria-invalid={!!errorEmail}
+                  />
                   {errorEmail && <div className="er">{errorEmail}</div>}
                 </div>
 
-                {/* Password field */}
                 {mode !== 'forgot' && (
                   <div className="f">
                     <div className="lbl">
                       <label htmlFor="pw">Password</label>
                       {mode === 'login' && (
-                        <button
-                          type="button"
-                          className="lk"
-                          onClick={() => switchMode('forgot')}
-                        >
-                          Forgot?
+                        <button type="button" className="lk" onClick={() => switchMode('forgot')}>
+                          Forgot password?
                         </button>
                       )}
                     </div>
                     <div className="fi">
-                      <span className="ic">
-                        <Icon name="lock" size={16} />
-                      </span>
                       <input
                         className="in"
                         id="pw"
                         type={showPassword ? 'text' : 'password'}
                         autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                        placeholder={mode === 'login' ? 'Enter password' : 'At least 8 characters'}
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        placeholder={mode === 'login' ? 'Your password' : 'At least 8 characters'}
                         value={password}
                         onChange={(e) => {
                           setPassword(e.target.value);
@@ -484,28 +464,21 @@ export function AuthScreen({
                       </button>
                     </div>
 
-                    {/* Password Strength Meter (Sign up only) */}
                     {mode === 'signup' && password.length > 0 && (
-                      <>
+                      <div className="meter-row">
                         <div className="meter" aria-hidden="true">
                           {[1, 2, 3, 4].map((step) => (
-                            <i
-                              key={step}
-                              className={passwordScore >= step ? 'on' : ''}
-                            />
+                            <i key={step} className={passwordScore >= step ? 'on' : ''} />
                           ))}
                         </div>
-                        <div className="mt">
-                          {strengthLabels[passwordScore] ? `Strength: ${strengthLabels[passwordScore]}` : ''}
-                        </div>
-                      </>
+                        <span className="mt">{strengthLabels[passwordScore]}</span>
+                      </div>
                     )}
 
                     {errorPassword && <div className="er">{errorPassword}</div>}
                   </div>
                 )}
 
-                {/* Remember Me */}
                 {mode === 'login' && (
                   <label className="ck">
                     <input
@@ -520,13 +493,7 @@ export function AuthScreen({
                   </label>
                 )}
 
-                {/* Submit Button */}
-                <button
-                  type="submit"
-                  className="btn pri"
-                  disabled={isSubmitting}
-                  style={{ marginTop: mode === 'signup' ? '12px' : '0' }}
-                >
+                <button type="submit" className="btn pri" disabled={isSubmitting}>
                   {isSubmitting
                     ? 'Please wait…'
                     : mode === 'login'
@@ -537,65 +504,32 @@ export function AuthScreen({
                 </button>
 
                 {mode === 'signup' && (
-                  <p className="fine">
-                    By creating an account you agree to the Terms and Privacy Policy.
-                  </p>
+                  <p className="fine">By creating an account you agree to the Terms and Privacy Policy.</p>
                 )}
 
-                {mode !== 'forgot' && (
-                  <>
-                    <div className="or">or</div>
-                    <button
-                      type="button"
-                      className="btn"
-                      onClick={handleGoogleLogin}
-                      disabled={isSubmitting}
-                    >
-                      <Icon name="google" size={16} />
-                      <span>Continue with Google</span>
-                    </button>
-                  </>
-                )}
-
-                {/* Footer Switcher */}
-                {mode === 'login' && (
-                  <p className="ft">
-                    Don’t have an account?
-                    <button
-                      type="button"
-                      className="lk"
-                      onClick={() => switchMode('signup')}
-                    >
-                      Sign up
-                    </button>
-                  </p>
-                )}
-
-                {mode === 'signup' && (
-                  <p className="ft">
-                    Already have an account?
-                    <button
-                      type="button"
-                      className="lk"
-                      onClick={() => switchMode('login')}
-                    >
-                      Log in
-                    </button>
-                  </p>
-                )}
-
-                {mode === 'forgot' && (
-                  <p className="ft">
-                    <button
-                      type="button"
-                      className="lk"
-                      style={{ margin: 0 }}
-                      onClick={() => switchMode('login')}
-                    >
+                <p className="ft">
+                  {mode === 'login' && (
+                    <>
+                      Don’t have an account?
+                      <button type="button" className="lk" onClick={() => switchMode('signup')}>
+                        Sign up
+                      </button>
+                    </>
+                  )}
+                  {mode === 'signup' && (
+                    <>
+                      Already have an account?
+                      <button type="button" className="lk" onClick={() => switchMode('login')}>
+                        Log in
+                      </button>
+                    </>
+                  )}
+                  {mode === 'forgot' && (
+                    <button type="button" className="lk" style={{ marginLeft: 0 }} onClick={() => switchMode('login')}>
                       Back to log in
                     </button>
-                  </p>
-                )}
+                  )}
+                </p>
               </div>
             </form>
           )}

@@ -4182,8 +4182,62 @@ input[type="file"] {
 }
 
 .auth-root .box {
-  width: min(380px, 100%);
+  width: min(400px, 100%);
   min-width: 0;
+  padding: 32px 30px 28px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--bg);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 12px 32px -12px rgba(0, 0, 0, 0.12);
+}
+
+.auth-root .note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 18px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--soft);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.auth-root .note svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--ac);
+}
+
+.auth-root .row2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.auth-root .opt {
+  color: var(--mut);
+  opacity: 0.7;
+  margin-left: 2px;
+}
+
+.auth-root .meter-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.auth-root .meter-row .meter {
+  flex: 1;
+  margin-top: 0;
+}
+
+.auth-root .meter-row .mt {
+  margin-top: 0;
+  min-width: 44px;
+  text-align: right;
 }
 
 .auth-form-anim {
@@ -4212,8 +4266,9 @@ input[type="file"] {
 
 .auth-root .sub {
   color: var(--mut);
-  margin-bottom: 24px;
+  margin-bottom: 22px;
   font-size: 14px;
+  line-height: 1.5;
 }
 
 .auth-root .seg {
@@ -4255,13 +4310,25 @@ input[type="file"] {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 5px;
+  margin-bottom: 6px;
 }
 
-.auth-root .f label,
-.auth-root .lbl label {
-  font-size: 12px;
+.auth-root .lbl .lk {
+  font-size: 12.5px;
   color: var(--mut);
+}
+
+.auth-root .f > label,
+.auth-root .lbl label {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--fg);
+  margin-bottom: 6px;
+}
+
+.auth-root .lbl label {
+  margin-bottom: 0;
 }
 
 .auth-root .fi {
@@ -4280,8 +4347,8 @@ input[type="file"] {
 }
 
 .auth-root .in {
-  height: 40px;
-  padding: 0 12px 0 38px;
+  height: 42px;
+  padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--bg);
@@ -4300,10 +4367,14 @@ input[type="file"] {
   border-color: var(--ac);
 }
 
+.auth-root .fi .in {
+  padding-right: 42px;
+}
+
 .auth-root .fi .eye {
   position: absolute;
-  right: 4px;
-  top: 4px;
+  right: 5px;
+  top: 5px;
   width: 32px;
   height: 32px;
   display: grid;
@@ -4370,12 +4441,12 @@ input[type="file"] {
 }
 
 .auth-root .ck {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 9px;
   color: var(--mut);
   cursor: pointer;
-  margin: 2px 0 18px;
+  margin: 0 0 18px;
   user-select: none;
   font-size: 13px;
 }
@@ -4417,8 +4488,8 @@ input[type="file"] {
   justify-content: center;
   gap: 8px;
   width: 100%;
-  height: 40px;
-  border-radius: 8px;
+  height: 42px;
+  border-radius: 9px;
   border: 1px solid var(--line);
   font-weight: 500;
   transition: 0.15s;
@@ -4468,7 +4539,7 @@ input[type="file"] {
 .auth-root .ft {
   text-align: center;
   color: var(--mut);
-  margin-top: 22px;
+  margin: 20px 0 0;
   font-size: 13.5px;
 }
 
@@ -4507,7 +4578,31 @@ input[type="file"] {
 
 @media (max-width: 760px) {
   .auth-root .hd {
-    padding: 16px 20px;
+    padding: 16px;
+  }
+
+  .auth-root .pg {
+    place-items: start center;
+    padding: 8px 16px 40px;
+  }
+
+  /* No card on phones: the form fills the screen */
+  .auth-root .box {
+    padding: 12px 0 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  /* 16px keeps iOS from zooming in on focus */
+  .auth-root .in {
+    font-size: 16px;
+  }
+
+  .auth-root .row2 {
+    grid-template-columns: 1fr;
+    gap: 0;
   }
 }
 
@@ -5201,9 +5296,19 @@ input[type="file"] {
   }
 
   /* Keep room for the leading icon and the password eye button */
+  .auth-root .in {
+    height: 44px !important;
+    padding: 0 12px !important;
+    border-radius: 9px !important;
+    font-size: 16px !important;
+  }
+
   .auth-root .fi .in {
-    height: 40px !important;
-    padding: 0 40px 0 38px !important;
+    padding-right: 42px !important;
+  }
+
+  .auth-root .fi .eye {
+    top: 6px;
   }
 
   /* Responsive Cost Items / Quotation Items on Mobile */
