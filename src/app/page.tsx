@@ -3,8 +3,9 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { LandingPage } from '@/components/LandingPage';
-import { AuthScreen } from '@/components/AuthScreen';
+import { AuthScreen, type AuthMode } from '@/components/AuthScreen';
 import { AuthUser, completeOAuthSignIn, getActiveSession } from '@/lib/auth';
+import { clearRecoveryState, getRecoveryState } from '@/lib/recovery';
 
 export default function RootHomePage() {
   const router = useRouter();
@@ -12,13 +13,24 @@ export default function RootHomePage() {
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [authInitialMode, setAuthInitialMode] = useState<'login' | 'signup'>('login');
+  const [authInitialMode, setAuthInitialMode] = useState<AuthMode>('login');
+  const [authRecoveryExpired, setAuthRecoveryExpired] = useState(false);
   const [authInitialEmail, setAuthInitialEmail] = useState<string>('');
 
   useEffect(() => {
     setIsMounted(true);
     const session = getActiveSession();
-    if (session) {
+    // Opened from a password reset link (Supabase sends it to the site root)
+    const recovery = getRecoveryState();
+    if (recovery === 'expired') clearRecoveryState();
+    if (recovery === 'reset' || (recovery === 'expired' && !session)) {
+      setAuthInitialMode(recovery === 'reset' ? 'reset' : 'forgot');
+      setAuthRecoveryExpired(recovery === 'expired');
+      setAuthModalOpen(true);
+      // The reset link signed in through Supabase: it loads the client,
+      // which stores that session for the new password.
+      import('@/lib/supabase');
+    } else if (session) {
       setAuthUser(session);
     } else {
       completeOAuthSignIn().then((user) => {
@@ -61,6 +73,7 @@ export default function RootHomePage() {
           onToggleTheme={toggleTheme}
           initialMode={authInitialMode}
           initialEmail={authInitialEmail}
+          recoveryExpired={authRecoveryExpired}
           onBackToLanding={() => setAuthModalOpen(false)}
         />
       </div>

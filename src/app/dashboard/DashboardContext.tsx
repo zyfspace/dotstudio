@@ -49,6 +49,8 @@ import {
 } from '@/lib/formatters';
 import { ChartMode } from '@/components/IncomeChart';
 import { AuthUser, completeOAuthSignIn, getActiveSession, setAuthSession, touchSession, clearAuthSession } from '@/lib/auth';
+import { clearRecoveryState, getRecoveryState } from '@/lib/recovery';
+import type { AuthMode } from '@/components/AuthScreen';
 import { uploadFiles } from '@/lib/uploadthing';
 import { useOverlayBackStack } from '@/lib/overlayHistory';
 
@@ -148,8 +150,9 @@ interface DashboardContextType {
   isMounted: boolean;
   authUser: AuthUser | null;
   setAuthUser: React.Dispatch<React.SetStateAction<AuthUser | null>>;
-  authInitialMode: 'login' | 'signup';
-  setAuthInitialMode: React.Dispatch<React.SetStateAction<'login' | 'signup'>>;
+  authInitialMode: AuthMode;
+  setAuthInitialMode: React.Dispatch<React.SetStateAction<AuthMode>>;
+  authRecoveryExpired: boolean;
   authInitialEmail: string;
   setAuthInitialEmail: React.Dispatch<React.SetStateAction<string>>;
   loadData: (email?: string) => Promise<void>;
@@ -405,7 +408,8 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
 
   const [isMounted, setIsMounted] = useState(false);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
-  const [authInitialMode, setAuthInitialMode] = useState<'login' | 'signup'>('login');
+  const [authInitialMode, setAuthInitialMode] = useState<AuthMode>('login');
+  const [authRecoveryExpired, setAuthRecoveryExpired] = useState(false);
   const [authInitialEmail, setAuthInitialEmail] = useState<string>('');
   const [clients, setClients] = useState<Client[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -761,7 +765,17 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     setIsMounted(true);
     const session = getActiveSession();
-    if (session) {
+    // Opened from a password reset link: ask for the new password first, and
+    // keep the session the link signed in (no local session yet).
+    const recovery = getRecoveryState();
+    if (recovery === 'expired') clearRecoveryState();
+    const isResetting = recovery === 'reset';
+    if (isResetting || (recovery === 'expired' && !session)) {
+      setAuthInitialMode(isResetting ? 'reset' : 'forgot');
+      setAuthRecoveryExpired(recovery === 'expired');
+      setAuthUser(null);
+      loadData();
+    } else if (session) {
       setAuthUser(session);
       loadData(session.email);
     } else {
@@ -774,6 +788,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       supabase.auth.getSession().then(async ({ data: { session: sbSession } }) => {
         // If 24-hour local session is expired or absent, ensure Supabase signs out;
         // returning from Google sign-in has no local session yet, so create it first
+        if (isResetting) return;
         const activeSession = getActiveSession() || (await completeOAuthSignIn());
         if (!activeSession) {
           if (sbSession) {
@@ -2087,6 +2102,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     setAuthUser,
     authInitialMode,
     setAuthInitialMode,
+    authRecoveryExpired,
     authInitialEmail,
     setAuthInitialEmail,
     loadData,
