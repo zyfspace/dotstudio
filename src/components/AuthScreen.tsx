@@ -12,8 +12,11 @@ import {
   signUpWithSupabase,
   verifyOtpWithSupabase,
   resendOtpWithSupabase,
+  requestPasswordReset,
+  updatePasswordWithSupabase,
   checkAndConsumeExpiredNotice,
 } from '@/lib/auth';
+import { clearRecoveryState } from '@/lib/recovery';
 import { InteractiveAuthBg } from '@/components/InteractiveAuthBg';
 
 
@@ -21,12 +24,14 @@ interface AuthScreenProps {
   onSuccess: (user: AuthUser) => void;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
-  initialMode?: 'login' | 'signup' | 'forgot' | 'otp';
+  initialMode?: AuthMode;
   initialEmail?: string;
+  // Opened from a reset link that has expired or was already used
+  recoveryExpired?: boolean;
   onBackToLanding?: () => void;
 }
 
-type AuthMode = 'login' | 'signup' | 'forgot' | 'otp';
+export type AuthMode = 'login' | 'signup' | 'forgot' | 'otp' | 'reset';
 
 export function AuthScreen({
   onSuccess,
@@ -34,6 +39,7 @@ export function AuthScreen({
   onToggleTheme,
   initialMode = 'login',
   initialEmail = '',
+  recoveryExpired = false,
   onBackToLanding,
 }: AuthScreenProps) {
   const [mode, setMode] = useState<AuthMode>(initialMode);
@@ -52,7 +58,9 @@ export function AuthScreen({
   const [isResendingOtp, setIsResendingOtp] = useState(false);
 
   const [errorName, setErrorName] = useState('');
-  const [errorEmail, setErrorEmail] = useState('');
+  const [errorEmail, setErrorEmail] = useState(
+    recoveryExpired ? 'This reset link has expired or was already used. Request a new one.' : ''
+  );
   const [errorPassword, setErrorPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successInfo, setSuccessInfo] = useState<{ title: string; desc: string } | null>(null);
@@ -94,6 +102,7 @@ export function AuthScreen({
   };
 
   const switchMode = (m: AuthMode) => {
+    if (mode === 'reset') clearRecoveryState();
     setMode(m);
     clearErrors();
     setSuccessInfo(null);
@@ -152,7 +161,7 @@ export function AuthScreen({
       valid = false;
     }
 
-    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    if (mode !== 'reset' && (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail))) {
       setErrorEmail('Enter a valid email address.');
       valid = false;
     }
@@ -161,7 +170,7 @@ export function AuthScreen({
       if (!password) {
         setErrorPassword('Enter your password.');
         valid = false;
-      } else if (mode === 'signup' && password.length < 8) {
+      } else if ((mode === 'signup' || mode === 'reset') && password.length < 8) {
         setErrorPassword('Use at least 8 characters.');
         valid = false;
       }
@@ -195,13 +204,26 @@ export function AuthScreen({
         onSuccess(res.user);
       }
     } else if (mode === 'forgot') {
-      setTimeout(() => {
-        setIsSubmitting(false);
-        setSuccessInfo({
-          title: 'Check your email',
-          desc: `If an account exists for ${cleanEmail}, a reset link is on its way.`,
-        });
-      }, 400);
+      const res = await requestPasswordReset(cleanEmail);
+      setIsSubmitting(false);
+      if (!res.success) {
+        setErrorEmail(res.error || 'Failed to send the reset email.');
+        return;
+      }
+      setSuccessInfo({
+        title: 'Check your email',
+        desc: `If an account exists for ${cleanEmail}, a reset link is on its way. Open it on this device.`,
+      });
+    } else if (mode === 'reset') {
+      const res = await updatePasswordWithSupabase(password);
+      setIsSubmitting(false);
+      if (!res.success || !res.user) {
+        setErrorPassword(res.error || 'Failed to update password.');
+        return;
+      }
+      clearRecoveryState();
+      setAuthSession(res.user, true);
+      onSuccess(res.user);
     }
   };
 
@@ -336,14 +358,18 @@ export function AuthScreen({
                     ? 'Welcome back'
                     : mode === 'signup'
                       ? 'Create your account'
-                      : 'Reset password'}
+                      : mode === 'reset'
+                        ? 'Set a new password'
+                        : 'Reset password'}
                 </h1>
                 <p className="sub">
                   {mode === 'login'
                     ? 'Log in to manage your projects and payments.'
                     : mode === 'signup'
                       ? 'Start tracking projects, clients and payments.'
-                      : 'Enter your email and we’ll send you a reset link.'}
+                      : mode === 'reset'
+                        ? 'Choose a new password for your account.'
+                        : 'Enter your email and we’ll send you a reset link.'}
                 </p>
 
                 {sessionExpiredNotice && mode === 'login' && (
@@ -353,7 +379,7 @@ export function AuthScreen({
                   </div>
                 )}
 
-                {mode !== 'forgot' && (
+                {(mode === 'login' || mode === 'signup') && (
                   <>
                     <button
                       type="button"
@@ -405,6 +431,7 @@ export function AuthScreen({
                   </div>
                 )}
 
+                {mode !== 'reset' && (
                 <div className="f">
                   <label htmlFor="em">Email</label>
                   <input
@@ -426,11 +453,12 @@ export function AuthScreen({
                   />
                   {errorEmail && <div className="er">{errorEmail}</div>}
                 </div>
+                )}
 
                 {mode !== 'forgot' && (
                   <div className="f">
                     <div className="lbl">
-                      <label htmlFor="pw">Password</label>
+                      <label htmlFor="pw">{mode === 'reset' ? 'New password' : 'Password'}</label>
                       {mode === 'login' && (
                         <button type="button" className="lk" onClick={() => switchMode('forgot')}>
                           Forgot password?
@@ -464,7 +492,7 @@ export function AuthScreen({
                       </button>
                     </div>
 
-                    {mode === 'signup' && password.length > 0 && (
+                    {(mode === 'signup' || mode === 'reset') && password.length > 0 && (
                       <div className="meter-row">
                         <div className="meter" aria-hidden="true">
                           {[1, 2, 3, 4].map((step) => (
@@ -500,7 +528,9 @@ export function AuthScreen({
                       ? 'Log in'
                       : mode === 'signup'
                         ? 'Create account'
-                        : 'Send reset link'}
+                        : mode === 'reset'
+                          ? 'Update password'
+                          : 'Send reset link'}
                 </button>
 
                 {mode === 'signup' && (
@@ -524,7 +554,7 @@ export function AuthScreen({
                       </button>
                     </>
                   )}
-                  {mode === 'forgot' && (
+                  {(mode === 'forgot' || mode === 'reset') && (
                     <button type="button" className="lk" style={{ marginLeft: 0 }} onClick={() => switchMode('login')}>
                       Back to log in
                     </button>

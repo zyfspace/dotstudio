@@ -188,6 +188,55 @@ export const signInWithSupabase = async (
   }
 };
 
+// Sends a password reset email. The link opens the site, which then asks
+// for a new password (see lib/recovery.ts).
+export const requestPasswordReset = async (email: string): Promise<{ success: boolean; error?: string }> => {
+  try {
+    const { supabase } = await import('./supabase');
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
+      redirectTo: window.location.origin,
+    });
+    if (error) {
+      if (error.status === 429 || error.code === 'over_email_send_rate_limit' || error.code === 'over_request_rate_limit') {
+        return { success: false, error: 'Too many reset emails. Wait a few minutes, then try again.' };
+      }
+      if (error.name === 'AuthRetryableFetchError' || !error.status || error.status >= 500) {
+        return { success: false, error: 'Can\'t reach the server. Check your connection and try again.' };
+      }
+      return { success: false, error: error.message };
+    }
+    return { success: true };
+  } catch (e: any) {
+    return { success: false, error: e?.message || 'Failed to send the reset email. Please try again.' };
+  }
+};
+
+// Sets a new password with the session a reset link signed in.
+export const updatePasswordWithSupabase = async (
+  pass: string
+): Promise<{ success: boolean; user?: AuthUser; error?: string }> => {
+  try {
+    const { supabase } = await import('./supabase');
+    const { data: sessionData } = await supabase.auth.getSession();
+    if (!sessionData.session) {
+      return { success: false, error: 'This reset link has expired. Request a new one.' };
+    }
+    const { data, error } = await supabase.auth.updateUser({ password: pass });
+    if (error || !data.user) {
+      if (error?.code === 'same_password') {
+        return { success: false, error: 'Use a password different from your old one.' };
+      }
+      if (error?.code === 'weak_password') {
+        return { success: false, error: 'That password is too weak. Try a longer one.' };
+      }
+      return { success: false, error: error?.message || 'Failed to update password.' };
+    }
+    return { success: true, user: toAuthUser(data.user, { email: data.user.email || '' }) };
+  } catch (e: any) {
+    return { success: false, error: e?.message || 'Failed to update password. Please try again.' };
+  }
+};
+
 // Supabase Google OAuth Sign-in
 export const signInWithGoogle = async (): Promise<{ success: boolean; error?: string }> => {
   try {

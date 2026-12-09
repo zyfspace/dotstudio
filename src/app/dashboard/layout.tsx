@@ -17,6 +17,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
     authUser,
     setAuthUser,
     authInitialMode,
+    authRecoveryExpired,
     authInitialEmail,
     loadData,
     theme,
@@ -34,6 +35,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
     return (
       <div key="page-auth" className="page-view-transition">
         <AuthScreen
+          key={authInitialMode}
           onSuccess={(user) => {
             setAuthUser(user);
             loadData(user.email);
@@ -42,6 +44,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
           onToggleTheme={toggleTheme}
           initialMode={authInitialMode}
           initialEmail={authInitialEmail}
+          recoveryExpired={authRecoveryExpired}
         />
       </div>
     );
