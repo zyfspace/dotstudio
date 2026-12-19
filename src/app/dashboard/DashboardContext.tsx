@@ -374,6 +374,7 @@ interface DashboardContextType {
   handleAddAdditionalService: (projectId: number, label: string, cost: number, paidAt: string) => number | null;
   handleDeleteProject: (projectId: number) => void;
   handleCancelPlanItem: (projectId: number, planItemId: number) => void;
+  handleRestorePlanItem: (projectId: number, planItemId: number) => void;
   handleDeleteClient: (clientId: number) => void;
   handleDeleteQuote: (quoteId: number) => void;
   handleManualCloudSync: () => Promise<void>;
@@ -1956,6 +1957,26 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     );
   };
 
+  // Undo a cancel: the installment is live again and its amount returns to the contract value
+  const handleRestorePlanItem = (projectId: number, planItemId: number) => {
+    setProjects((prev) =>
+      prev.map((p) => {
+        if (p.id !== projectId) return p;
+        const target = p.plan.find((i) => i.id === planItemId);
+        if (!target || !target.cancelled) return p;
+        return {
+          ...p,
+          v: p.v + target.a,
+          plan: p.plan.map((i) => {
+            if (i.id !== planItemId) return i;
+            const { cancelled: _cancelled, ...rest } = i;
+            return rest;
+          }),
+        };
+      })
+    );
+  };
+
   const handleDeleteClient = (clientId: number) => {
     if (!deleteArmed) {
       setDeleteArmed(true);
@@ -2247,6 +2268,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     handleAddAdditionalService,
     handleDeleteProject,
     handleCancelPlanItem,
+    handleRestorePlanItem,
     handleDeleteClient,
     handleDeleteQuote,
     handleManualCloudSync,

@@ -34,6 +34,7 @@ export function ProjectDrawer() {
     deleteArmed,
     handleDeleteProject,
     handleCancelPlanItem,
+    handleRestorePlanItem,
     handleUpdateDueDate,
   } = useDashboard();
 
@@ -252,6 +253,16 @@ export function ProjectDrawer() {
                               }
                             >
                               Cancel
+                            </button>
+                          )}
+
+                          {item.cancelled && (
+                            <button
+                              type="button"
+                              className="btn sm out"
+                              onClick={() => handleRestorePlanItem(activeProject.id, item.id)}
+                            >
+                              Undo cancel
                             </button>
                           )}
                         </div>
